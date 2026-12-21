@@ -1,7 +1,7 @@
 // frontend/components/EditorToolbar.tsx
 "use client";
 import { useState } from "react";
-import { wrapSelection, insertAtCursor } from "@/lib/editor/insertMarkdown";
+import { wrapSelection, insertAtCursor, clearFormatting } from "@/lib/editor/insertMarkdown";
 import "@/styles/editor-toolbar.css";
 
 const EMOJIS = ["✦", "🌑", "💓", "🧩", "🌊", "✨", "🖋️", "🌙", "🔥", "💫"];
@@ -48,6 +48,17 @@ export default function EditorToolbar({ textareaRef, onChange }: Props) {
         onMouseDown={preventBlur}
         onClick={() => apply(ta => wrapSelection(ta, "*"))}>
         <i>I</i>
+      </button>
+      <button type="button" title="Retirer la mise en forme (sélection, ou tout le texte si rien n'est sélectionné)"
+        onMouseDown={preventBlur}
+        onClick={() => {
+          const ta = textareaRef.current;
+          if (!ta) return;
+          if (ta.selectionStart === ta.selectionEnd &&
+              !window.confirm("Aucun texte sélectionné : retirer la mise en forme de tout le chapitre ?")) return;
+          onChange(clearFormatting(ta));
+        }}>
+        Tx
       </button>
 
       <span className="editor-toolbar-sep" />
