@@ -36,10 +36,10 @@ const STAR_LABELS = [
 // ── Données des étapes ────────────────────────────────────────────────────────
 
 const STEP_1_OPTIONS = [
-  "✦ Lecteur·rice — j'aime m'immerger dans les histoires des autres",
-  "✍️ Auteur·rice — j'écris, je crée, je construis des univers",
-  "◈ Les deux à la fois — je suis auteur·rice ET lecteur·rice",
-  "◇ Ni l'un ni l'autre — je suis simplement curieux·se",
+  " Lecteur·rice — j'aime m'immerger dans les histoires des autres",
+  " Auteur·rice — j'écris, je crée, je construis des univers",
+  " Les deux à la fois — je suis auteur·rice ET lecteur·rice",
+  " Ni l'un ni l'autre — je suis simplement curieux·se",
 ];
 
 const STEP_2_OPTIONS = [

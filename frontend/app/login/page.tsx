@@ -6,6 +6,8 @@ import Image from "next/image";
 import LogoIW from "../../public/LogoIW.svg";
 import { saveAuthToken } from "@/lib/auth/cookies";
 import PasswordInput from "@/components/PasswordInput";
+import Footer from "@/components/Footer";
+import QuestionnaireCallout from "@/components/QuestionnaireCallout";
 import "@/styles/global.css";
 import "@/styles/auth.css";
 import "@/styles/responsive.css";
@@ -101,6 +103,7 @@ function LoginForm() {
               where words become worlds
             </p>
           </div>
+          <QuestionnaireCallout />
       </div>
 
       </div>
@@ -182,8 +185,11 @@ function LoginForm() {
 
 export default function LoginPageRoute() {
   return (
-    <Suspense fallback={<div>Chargement...</div>}>
-      <LoginForm />
-    </Suspense>
+    <>
+      <Suspense fallback={<div>Chargement...</div>}>
+        <LoginForm />
+      </Suspense>
+      <Footer />
+    </>
   );
 }

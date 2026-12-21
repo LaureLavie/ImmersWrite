@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import LogoIW from "../../public/LogoIW.svg";
 import PasswordInput from "@/components/PasswordInput";
+import Footer from "@/components/Footer";
+import QuestionnaireCallout from "@/components/QuestionnaireCallout";
 import "@/styles/global.css";
 import "@/styles/auth.css";
 import "@/styles/responsive.css";
 import Link from "next/link";
 
-export default function RegisterPage() {
+function RegisterForm() {
   const router = useRouter();
 
   const [formData, setFormData] = useState({
@@ -97,6 +99,7 @@ export default function RegisterPage() {
           <div className="tagline">            
             <p>where words become worlds</p>
           </div>
+          <QuestionnaireCallout />
         </div>
       </div>
 
@@ -198,5 +201,14 @@ export default function RegisterPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <>
+      <RegisterForm />
+      <Footer />
+    </>
   );
 }

@@ -20,14 +20,15 @@
   }
   
   /* ── Liens légaux ── */
-  .footer-legal-links {
+  .footer-legal-link {
     display: flex;
     align-items: center;
+    color: var(--lunar);
     gap: 0.75rem;
     flex-wrap: wrap;
     justify-content: center;
   }
-  
+   
   .footer-legal-link span{
     font-family: var(--font-body);
     font-size: 0.78rem;
