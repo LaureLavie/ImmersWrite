@@ -82,6 +82,11 @@
   padding: 1rem 2rem;
 }
 
+.chapter-reading-section p{
+  color: var(--lunar);
+  text-align: justify;
+}
+
 .chapter-reading-inner {
   max-width: 680px;
   margin: 0 auto;
@@ -95,9 +100,6 @@
   opacity: 0.92;
   text-align: justify;
 }
-.chapter-content strong { color: var(--amber); font-weight: 500; }
-.chapter-content em { color: var(--lunar); font-style: italic; }
-.chapter-content p { margin: 0 0 1.2em; }
 
 .chapter-divider {
   display: flex;
