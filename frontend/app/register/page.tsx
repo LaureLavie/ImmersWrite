@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import LogoIW from "../../public/LogoIW.svg";
+import PasswordInput from "@/components/PasswordInput";
 import "@/styles/global.css";
 import "@/styles/auth.css";
 import "@/styles/responsive.css";
@@ -119,9 +120,9 @@ export default function RegisterPage() {
 
             {/* Mot de passe */}
             <label htmlFor="password">Votre Mot de Passe</label>
-            <input
+            <PasswordInput
               id="password"
-              type="password"
+              
               placeholder="********"
               className="input"
               value={formData.password}
@@ -135,9 +136,9 @@ export default function RegisterPage() {
 
             {/* Confirmation du mot de passe */}
             <label htmlFor="passwordConfirm">Confirmer votre mot de passe</label>
-            <input
+            <PasswordInput
               id="passwordConfirm"
-              type="password"
+              
               placeholder="********"
               className="input"
               value={formData.password_confirm}

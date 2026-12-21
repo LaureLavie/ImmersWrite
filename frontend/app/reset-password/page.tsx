@@ -4,12 +4,13 @@ import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import LogoIW from "../../public/LogoIW.svg";
+import PasswordInput from "@/components/PasswordInput";
 import "@/styles/global.css";
 import "@/styles/auth.css";
 import "@/styles/responsive.css";
 
 
-export default function ResetPassword() {
+function ResetForm() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const token = searchParams.get("token");
@@ -63,7 +64,7 @@ export default function ResetPassword() {
       }
 
       setSuccess(true);
-      setTimeout(() => router.push("/login"), 3000);
+      setTimeout(() => router.push("/login?message=reset"), 3000);
     } catch (error) {
       setErrors({
         general: error instanceof Error ? error.message : "Une erreur est survenue.",
@@ -74,7 +75,6 @@ export default function ResetPassword() {
   };
 
   return (
-    <Suspense fallback={<div>Chargement...</div>}>
     <div className="container">
       <div className="left-container">
         <div className="logo-section">
@@ -107,9 +107,9 @@ export default function ResetPassword() {
 
               <form onSubmit={handleSubmit}>
                 <label htmlFor="password">Nouveau mot de passe</label>
-                <input
+                <PasswordInput
                   id="password"
-                  type="password"
+                  
                   placeholder="••••••••••••"
                   className="input"
                   value={formData.password}
@@ -119,9 +119,9 @@ export default function ResetPassword() {
                 {errors.password && <p style={{ color: "var(--amber)", fontSize: "14px" }}>{errors.password}</p>}
 
                 <label htmlFor="passwordConfirm" style={{ marginTop: "1rem" }}>Confirmer le mot de passe</label>
-                <input
+                <PasswordInput
                   id="passwordConfirm"
-                  type="password"
+                  
                   placeholder="••••••••••••"
                   className="input"
                   value={formData.password_confirm}
@@ -153,6 +153,13 @@ export default function ResetPassword() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ResetPasswordRoute() {
+  return (
+    <Suspense fallback={<div>Chargement...</div>}>
+      <ResetForm />
     </Suspense>
   );
 }

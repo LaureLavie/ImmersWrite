@@ -32,7 +32,7 @@ export default function ForgotPasswordPage() {
         body: JSON.stringify({ email }),
       });
 
-      const data = await response.json();
+      if (!response.ok) throw new Error();
       setSuccess(true);
     } catch {
       setError("Une erreur est survenue. Réessaie dans un instant.");

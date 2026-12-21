@@ -202,7 +202,7 @@ async def forgot_password(
     user = db.query(models.User).filter(models.User.email == request.email).first()
     if user:
         reset_token = generate_reset_token(user.email)
-        reset_link = f"{os.getenv('FRONTEND_URL', 'http://localhost:3000')}/reset-password?token={reset_token}"
+        reset_link = f"{os.getenv('FRONTEND_URL', 'http://localhost:3000').rstrip('/')}/reset-password?token={reset_token}"
         message = MessageSchema(
             subject="Réinitialisation de ton mot de passe Immers'Write",
             recipients=[user.email],

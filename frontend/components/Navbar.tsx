@@ -6,18 +6,20 @@ import Link from "next/link";
 import { Menu, X } from "lucide-react";
 import LogoIW from "../public/LogoIW.svg";
 import LogoutButton from "@/components/LogoutButton";
-import { getAuthRole } from "@/lib/auth/cookies";
+import { getAuthRole, isAuthenticated } from "@/lib/auth/cookies";
 import "@/styles/navbar.css";
 import "@/styles/responsive.css";
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
+  const [connected, setConnected] = useState(false);
   const [role, setRole] = useState<string | undefined>(undefined);
 
   
    // Lecture du rôle côté client uniquement (cookies js-cookie)
    useEffect(() => {
     setRole(getAuthRole());
+    setConnected(isAuthenticated());
   }, []);
   
   const closeMenu = () => setIsOpen(false);
@@ -65,7 +67,11 @@ export default function Navbar() {
           </Link>
         </li>
         <li>
-          <LogoutButton className="btn-logout" label="Mon Compte" />
+          {connected ? (
+            <LogoutButton className="btn-logout" label="Se déconnecter" />
+          ) : (
+            <Link href="/login" className="navlink" onClick={closeMenu}>Se connecter</Link>
+          )}
         </li>
       </ul>
     </nav>

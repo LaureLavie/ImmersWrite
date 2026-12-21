@@ -3,17 +3,17 @@ import type { NextRequest } from "next/server";
 
 // Pages TOUJOURS accessibles à tous (même non connecté)
 // La page d'accueil "/" est publique — c'est désormais la Bibliothèque (lecture libre)
-const ALWAYS_PUBLIC = ["/", "/questionnaire", "/contact", "/mentions-legales", "/cgu", "/politique-confidentialite"];
+const ALWAYS_PUBLIC = ["/", "/questionnaire", "/contact", "/confirm", "/reset-password"];
+// Lecture libre et pages légales
+const PUBLIC_PREFIXES = ["/book/", "/legal/"];
 
 // Pages d'authentification : accessibles sans connexion,
 // mais si l'utilisateur est connecté → on le redirige vers son espace
 const AUTH_PAGES = [
   "/login",
   "/register",
-  "/confirm",
   "/register/confirmation",
   "/forgot-password",
-  "/reset-password",
 ];
 
 // Préfixes toujours ignorés (fichiers statiques, API interne)
@@ -33,9 +33,9 @@ export function middleware(request: NextRequest) {
   const token = request.cookies.get("access_token")?.value;
   const role = request.cookies.get("user_role")?.value;
 
-  const isAlwaysPublic = ALWAYS_PUBLIC.some(
-    (p) => pathname === p
-  );
+  const isAlwaysPublic =
+    ALWAYS_PUBLIC.includes(pathname) ||
+    PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
 
   const isAuthPage = AUTH_PAGES.some(
     (p) => pathname === p || pathname.startsWith(p + "/")

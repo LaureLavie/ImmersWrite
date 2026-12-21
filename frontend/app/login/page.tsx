@@ -5,12 +5,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import LogoIW from "../../public/LogoIW.svg";
 import { saveAuthToken } from "@/lib/auth/cookies";
+import PasswordInput from "@/components/PasswordInput";
 import "@/styles/global.css";
 import "@/styles/auth.css";
 import "@/styles/responsive.css";
 import Link from "next/link";
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -20,6 +21,11 @@ export default function LoginPage() {
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(false);
+
+  const notice = ({
+    confirmed: "Compte confirmé, tu peux te connecter.",
+    reset: "Mot de passe mis à jour, connecte-toi.",
+  } as Record<string, string>)[searchParams.get("message") ?? ""];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,7 +69,7 @@ export default function LoginPage() {
       saveAuthToken(data.access_token, data.role);
 
       const redirectTo = searchParams.get("redirect");
-      if (redirectTo) {
+      if (redirectTo && /^\/(?![\/\\])/.test(redirectTo)) {
         router.push(redirectTo);
       } else if (data.role === "auteur") {
         router.push("/dashboard");
@@ -82,7 +88,6 @@ export default function LoginPage() {
 
 
   return (
-    <Suspense fallback={<div>Chargement...</div>}>
     <div className="container">
       <div className="left-container">
         <div className="logo-section ">
@@ -103,6 +108,7 @@ export default function LoginPage() {
         {/* Card */}
         <div className="card">
           <h1>Franchir le seuil</h1>
+          {notice && <p className="success" role="status">{notice}</p>}
 
           <form onSubmit={handleSubmit}>
             <label htmlFor="email">Votre Email</label>
@@ -122,9 +128,10 @@ export default function LoginPage() {
 
             {/* Password Input */}
             <label htmlFor="password">Votre Mot de Passe</label>
-            <input
+            <PasswordInput
+                autoComplete="current-password"
               id="password"
-                type="password"
+                
                 placeholder="********"
                 className="input"
                 value={formData.password}
@@ -167,8 +174,16 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
-    </Suspense>
   );
 }
 
 
+
+
+export default function LoginPageRoute() {
+  return (
+    <Suspense fallback={<div>Chargement...</div>}>
+      <LoginForm />
+    </Suspense>
+  );
+}
