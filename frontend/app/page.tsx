@@ -32,15 +32,14 @@ export default function HomePage() {
   return (
     <div className="home-page">
       <Navbar />
-      <h1>Bibliothèque Immers'Write</h1>
-      <h2>Découvrer les histoires, entrer dans les mondes...</h2>
+      <h1 className="library-title">Bibliothèque</h1>
       {books.length === 0 ? (
         <div className="home-empty">
           <p>Aucune histoire disponible pour l'instant.</p>
           <p className="home-empty-hint">Les auteurs préparent leurs mondes...</p>
         </div>
       ) : (
-        <div className="container-book">
+        <div className="library-grid">
           {books.map((book) => (
             <CardBook
               key={book.id}
