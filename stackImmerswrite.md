@@ -19,7 +19,7 @@ Docker : Permet d'isoler le frontend, le backend et la base de données dans des
 
 Nginx & Certbot : Gestion personnalisée du nom de domaine immerswrite.com et sécurisation SSL (HTTPS) gratuite et automatisée.
 
-Coût : Prix fixe mensuel (environ 8€ le VPS), évitant les mauvaises surprises de la tarification à l'usage des plateformes PaaS.
+Coût : Prix fixe mensuel (environ 5€ le VPS), évitant les mauvaises surprises de la tarification à l'usage des plateformes PaaS.
 
 3. Stack Logicielle (Le moteur)
 Backend : Python 3.11 + FastAPI
@@ -42,8 +42,8 @@ Expérience : Permet une connexion fluide et sécurisée sur tous les appareils.
 
 4. APIs Génératives (L'étincelle créative)
 Texte : Claude 3.5 Sonnet (Anthropic) pour sa plume plus "littéraire" et moins robotique.
-Images : DALL-E 3 (OpenAI) pour la cohérence visuelle des univers.
-Audio : ElevenLabs pour le réalisme émotionnel des voix narratives.
+Images : MAI-Image pour la cohérence visuelle des univers.
+Audio : MusicGPT pour le réalisme émotionnel des musiques et voix narratives.
 
 5. Ressources & To-Do List Apprentissage
 📂 Backend & API (Estimation : 30h)
