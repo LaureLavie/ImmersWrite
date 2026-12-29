@@ -1,0 +1,604 @@
+diff --git a/backend/.env.ai.example b/backend/.env.ai.example
+new file mode 100644
+index 0000000..f5b90ea
+--- /dev/null
++++ b/backend/.env.ai.example
+@@ -0,0 +1,8 @@
++IMAGE_PROVIDER=mai
++MAI_ENDPOINT=https://<ta-ressource>.services.ai.azure.com
++MAI_API_KEY=
++MAI_DEPLOYMENT=
++AUDIO_PROVIDER=musicgpt
++MUSICGPT_API_KEY=
++MUSICGPT_MODE=sound
++CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@immerswrite
+diff --git a/backend/main.py b/backend/main.py
+index 682ab0c..5b5eb2d 100644
+--- a/backend/main.py
++++ b/backend/main.py
+@@ -14,8 +14,6 @@ from utils import (
+     verify_confirmation_token,
+     generate_reset_token,
+     verify_reset_token,
+-    generate_image,
+-    generate_audio_sync,
+ )
+ from pydantic import BaseModel as _BaseModel
+ import jwt
+@@ -31,6 +29,9 @@ ALGORITHM = "HS256"
+ import models
+ import schemas
+ from database import engine, get_db
++from fastapi.responses import JSONResponse
++from services import storage
++from services.ai import AIError, get_audio_provider, get_image_provider
+ 
+ models.Base.metadata.create_all(bind=engine)
+ 
+@@ -48,6 +49,11 @@ app.add_middleware(
+     allow_headers=["*"],
+ )
+ 
++@app.exception_handler(AIError)
++async def ai_error_handler(_, exc: AIError):
++    return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
++
++
+ def _env_bool(key: str, default: bool = False) -> bool:
+     val = os.getenv(key)
+     if val is None:
+@@ -379,6 +385,18 @@ def save_image_to_db(user_id: int, chapter_id: int, url: str, prompt: str, db: S
+     return image
+ 
+ 
++def _require_own_chapter(user_id: int, chapter_id: int, db: Session) -> models.Chapter:
++    chapter = (
++        db.query(models.Chapter)
++        .join(models.Book)
++        .filter(models.Chapter.id == chapter_id, models.Book.user_id == user_id)
++        .first()
++    )
++    if not chapter:
++        raise HTTPException(status_code=404, detail="Chapitre introuvable.")
++    return chapter
++
++
+ @app.post("/images/generate", response_model=schemas.ImageResponse)
+ async def generate_chapter_image(
+     request: schemas.ImageRequest,
+@@ -393,9 +411,12 @@ async def generate_chapter_image(
+             detail=f"Quota atteint : {count}/10 images utilisées pour la phase alpha."
+         )
+ 
+-    # 2. Appeler DALL-E (generate_image vient de utils.py)
+-    from utils import generate_image as dalle_generate
+-    image_url = await dalle_generate(request.prompt)
++    # 2. Vérifier que le chapitre appartient bien à l'autrice
++    _require_own_chapter(current_user.id, request.chapter_id, db)
++
++    # Générer (quel que soit le fournisseur) puis stocker durablement
++    png = await get_image_provider().generate(request.prompt)
++    image_url = await storage.upload(png, "image")
+ 
+     # 3. Sauvegarder en BDD
+     saved_image = save_image_to_db(
+@@ -1157,67 +1178,61 @@ def get_project_stats(
+ # ─────────────────────────────────────────────────────────────────────────────
+ # ROUTES AUDIO (Génératiuon d'audio par chapitre, protégées auteur uniquement)
+ # ─────────────────────────────────────────────────────────────────────────────
+-class _AudioGenerateRequest(_BaseModel):
+-    prompt: str
+-    chapter_id: int
+- 
+- 
+-@app.post("/audio/generate")
++PENDING = "pending:"  # évite une migration : l'id de tâche est rangé dans url
++
++
++@app.post("/audio/generate", status_code=202)
+ async def generate_chapter_audio(
+-    request: _AudioGenerateRequest,
++    request: schemas.AudioRequest,
+     db: Session = Depends(get_db),
+     current_user: models.User = Depends(require_auteur),
+ ):
+-    """
+-    Génère une ambiance sonore via ElevenLabs pour un chapitre.
+-    
+-    Retourne l'audio encodé en base64 (pas de stockage permanent en alpha).
+-    L'auteur doit ensuite uploader le fichier sur Cloudinary et coller l'URL.
+-    
+-    Quota : 5 générations audio par utilisateur en phase alpha.
+-    """
+-    # Vérifier le quota audio
+-    audio_count = db.query(models.GeneratedAudio).filter(
++    """Lance la génération et répond tout de suite avec un id de tâche."""
++    count = db.query(models.GeneratedAudio).filter(
+         models.GeneratedAudio.user_id == current_user.id
+     ).count()
+-    if audio_count >= 5:
+-        raise HTTPException(
+-            status_code=429,
+-            detail=f"Quota atteint : {audio_count}/5 audios générés pour la phase alpha."
+-        )
+- 
+-    # Vérifier que le chapitre appartient à l'auteur
+-    project = db.query(models.Book).filter(
+-        models.Book.user_id == current_user.id
+-    ).first()
+-    if not project:
+-        raise HTTPException(status_code=404, detail="Projet introuvable.")
+- 
+-    chapter = db.query(models.Chapter).filter(
+-        models.Chapter.id == request.chapter_id,
+-        models.Chapter.book_id == project.id,
+-    ).first()
+-    if not chapter:
+-        raise HTTPException(status_code=404, detail="Chapitre introuvable.")
+- 
+-    # Générer l'audio via ElevenLabs
+-    from utils import generate_audio_sync
+-    audio_base64 = generate_audio_sync(request.prompt)
+- 
+-    # Enregistrer en BDD (pour le quota — URL vide car pas de stockage permanent en alpha)
+-    new_audio = models.GeneratedAudio(
++    if count >= 5:
++        raise HTTPException(status_code=429, detail=f"Quota atteint : {count}/5 audios.")
++    _require_own_chapter(current_user.id, request.chapter_id, db)
++
++    task_id = await get_audio_provider().start(request.prompt)
++    db.add(models.GeneratedAudio(
+         user_id=current_user.id,
+         chapter_id=request.chapter_id,
+         prompt=request.prompt,
+-        url="base64_temp",  
+-    )
+-    db.add(new_audio)
++        url=PENDING + task_id,
++    ))
+     db.commit()
+- 
+-    return {
+-        "audio_base64": audio_base64,
+-        "message": "Audio généré. Télécharge le fichier et uploade-le sur Cloudinary pour le sauvegarder."
+-    }
++    return {"task_id": task_id}
++
++
++@app.get("/audio/status/{task_id}")
++async def get_audio_status(
++    task_id: str,
++    db: Session = Depends(get_db),
++    current_user: models.User = Depends(require_auteur),
++):
++    row = db.query(models.GeneratedAudio).filter(
++        models.GeneratedAudio.user_id == current_user.id,
++        models.GeneratedAudio.url == PENDING + task_id,
++    ).first()
++    if not row:
++        raise HTTPException(status_code=404, detail="Génération introuvable.")
++
++    result = await get_audio_provider().status(task_id)
++    if result.state == "failed":
++        db.delete(row)  # un échec ne consomme pas le quota
++        db.commit()
++        return {"state": "failed"}
++    if result.state == "pending":
++        return {"state": "pending"}
++
++    chapter = _require_own_chapter(current_user.id, row.chapter_id, db)
++    audio = await storage.download(result.audio_url)
++    row.url = chapter.sound_url = await storage.upload(audio, "video")
++    db.commit()
++    return {"state": "done", "url": row.url}
++
+ 
+ # ─────────────────────────────────────────────────────────────────────────────
+ # ROUTE QUESTIONNAIRE — soumission publique
+diff --git a/backend/requirements.txt b/backend/requirements.txt
+index c1b51f8..b2a6932 100644
+--- a/backend/requirements.txt
++++ b/backend/requirements.txt
+@@ -50,8 +50,7 @@ idna==3.11
+ 
+ # ── IA ────────────────────────────────────────────
+ anthropic==0.18.1
+-openai==1.12.0
+-elevenlabs>=0.3.0
++cloudinary>=1.40,<2
+ 
+ # ── Templates ────────────────────────────────────
+ Jinja2==3.1.6
+diff --git a/backend/services/__init__.py b/backend/services/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/backend/services/ai/__init__.py b/backend/services/ai/__init__.py
+new file mode 100644
+index 0000000..a259bf1
+--- /dev/null
++++ b/backend/services/ai/__init__.py
+@@ -0,0 +1,24 @@
++"""Pour changer d'IA : écrire un fichier, l'ajouter ici, modifier le .env."""
++import os
++
++from .audio_musicgpt import MusicGPTProvider
++from .base import AIError, AudioProvider, ImageProvider
++from .image_mai import MaiImageProvider
++
++IMAGE_PROVIDERS = {"mai": MaiImageProvider}
++AUDIO_PROVIDERS = {"musicgpt": MusicGPTProvider}
++
++
++def _pick(registry: dict, variable: str, default: str):
++    name = os.getenv(variable, default)
++    if name not in registry:  # ex. IMAGE_PROVIDER=off pour couper la fonction
++        raise AIError("Cette génération est désactivée pour le moment.")
++    return registry[name]()
++
++
++def get_image_provider() -> ImageProvider:
++    return _pick(IMAGE_PROVIDERS, "IMAGE_PROVIDER", "mai")
++
++
++def get_audio_provider() -> AudioProvider:
++    return _pick(AUDIO_PROVIDERS, "AUDIO_PROVIDER", "musicgpt")
+diff --git a/backend/services/ai/audio_musicgpt.py b/backend/services/ai/audio_musicgpt.py
+new file mode 100644
+index 0000000..af8997e
+--- /dev/null
++++ b/backend/services/ai/audio_musicgpt.py
+@@ -0,0 +1,55 @@
++"""MusicGPT : génération asynchrone (on lance, puis on demande l'avancement)."""
++import os
++
++import httpx
++
++from .base import AIError, AudioStatus
++
++BASE = "https://api.musicgpt.com/api/public/v1"
++
++
++class MusicGPTProvider:
++    def __init__(self):
++        # "sound" = ambiances et bruitages ; "music" = musique instrumentale
++        self.mode = os.getenv("MUSICGPT_MODE", "sound")
++
++    async def _call(self, method: str, path: str, **kwargs) -> dict:
++        api_key = os.getenv("MUSICGPT_API_KEY")
++        if not api_key:
++            raise AIError("La génération audio n'est pas configurée.")
++        try:
++            async with httpx.AsyncClient(timeout=30) as client:
++                res = await client.request(
++                    method, f"{BASE}/{path}",
++                    headers={"Authorization": api_key}, **kwargs,
++                )
++            res.raise_for_status()
++            return res.json()
++        except (httpx.HTTPError, ValueError):
++            raise AIError("Le service audio ne répond pas. Tu peux importer un son.")
++
++    async def start(self, prompt: str) -> str:
++        if self.mode == "music":
++            data = await self._call("POST", "MusicAI",
++                                    json={"prompt": prompt, "make_instrumental": True})
++        else:
++            # cet endpoint attend un formulaire, pas du JSON
++            data = await self._call("POST", "sound_generator", data={"prompt": prompt})
++        if not data.get("task_id"):
++            raise AIError("Le service audio a refusé la demande.", 502)
++        return data["task_id"]
++
++    async def status(self, task_id: str) -> AudioStatus:
++        kind = "MUSIC_AI" if self.mode == "music" else "SOUND_GENERATOR"
++        data = await self._call("GET", "byId",
++                                params={"conversionType": kind, "task_id": task_id})
++        conv = data.get("conversion") or {}
++        state = str(conv.get("status", "")).upper()
++        if state in ("ERROR", "FAILED"):
++            return AudioStatus("failed")
++        if state == "COMPLETED":
++            # le nom du champ varie selon la documentation : on les essaie tous
++            url = (conv.get("audio_url") or conv.get("conversion_path_1")
++                   or conv.get("conversion_path"))
++            return AudioStatus("done", url) if url else AudioStatus("failed")
++        return AudioStatus("pending")
+diff --git a/backend/services/ai/base.py b/backend/services/ai/base.py
+new file mode 100644
+index 0000000..3ec64d0
+--- /dev/null
++++ b/backend/services/ai/base.py
+@@ -0,0 +1,27 @@
++"""Le « contrat » : le reste de l'application ne connaît que ce fichier."""
++from dataclasses import dataclass
++from typing import Protocol
++
++
++class AIError(Exception):
++    """Erreur lisible par l'autrice, quel que soit le fournisseur."""
++
++    def __init__(self, message: str, status_code: int = 503):
++        super().__init__(message)
++        self.message = message
++        self.status_code = status_code
++
++
++@dataclass
++class AudioStatus:
++    state: str                    # "pending" | "done" | "failed"
++    audio_url: str | None = None  # rempli quand state == "done"
++
++
++class ImageProvider(Protocol):
++    async def generate(self, prompt: str) -> bytes: ...          # octets PNG
++
++
++class AudioProvider(Protocol):
++    async def start(self, prompt: str) -> str: ...               # id de tâche
++    async def status(self, task_id: str) -> AudioStatus: ...
+diff --git a/backend/services/ai/image_mai.py b/backend/services/ai/image_mai.py
+new file mode 100644
+index 0000000..a85f444
+--- /dev/null
++++ b/backend/services/ai/image_mai.py
+@@ -0,0 +1,40 @@
++"""MAI-Image via Microsoft Foundry (Bing Image Creator n'a pas d'API)."""
++import base64
++import os
++
++import httpx
++
++from .base import AIError
++
++
++class MaiImageProvider:
++    async def generate(self, prompt: str) -> bytes:
++        endpoint = os.getenv("MAI_ENDPOINT", "").rstrip("/")
++        api_key = os.getenv("MAI_API_KEY")
++        deployment = os.getenv("MAI_DEPLOYMENT")
++        if not (endpoint and api_key and deployment):
++            raise AIError("La génération d'image n'est pas configurée.")
++
++        try:
++            async with httpx.AsyncClient(timeout=120) as client:
++                res = await client.post(
++                    f"{endpoint}/mai/v1/images/generations",
++                    headers={"api-key": api_key},
++                    json={"model": deployment, "prompt": prompt,
++                          "width": 1024, "height": 1024},
++                )
++        except httpx.HTTPError:
++            raise AIError("Le service d'image ne répond pas. Tu peux importer une image.")
++
++        if res.status_code == 400:
++            raise AIError("Description refusée par le service. Reformule-la.", 400)
++        if res.status_code == 429:
++            # 503 et non 429 : le 429 signifie « ton quota est épuisé » côté front
++            raise AIError("Service d'image très sollicité. Réessaie dans une minute.")
++        if res.is_error:
++            raise AIError("Génération d'image indisponible. Tu peux importer une image.")
++
++        try:
++            return base64.b64decode(res.json()["data"][0]["b64_json"])
++        except (KeyError, IndexError, ValueError):
++            raise AIError("Réponse inattendue du service d'image.", 502)
+diff --git a/backend/services/storage.py b/backend/services/storage.py
+new file mode 100644
+index 0000000..e1e3a3f
+--- /dev/null
++++ b/backend/services/storage.py
+@@ -0,0 +1,28 @@
++"""Stockage permanent : les liens des fournisseurs d'IA sont temporaires."""
++import cloudinary.uploader
++import httpx
++from fastapi.concurrency import run_in_threadpool
++
++from .ai.base import AIError
++
++
++async def upload(data: bytes, resource_type: str) -> str:
++    """resource_type : "image", ou "video" (Cloudinary range l'audio là)."""
++    try:
++        result = await run_in_threadpool(
++            cloudinary.uploader.upload, data,
++            resource_type=resource_type, folder="immerswrite/ia",
++        )
++        return result["secure_url"]
++    except Exception:
++        raise AIError("Impossible d'enregistrer le fichier généré.")
++
++
++async def download(url: str) -> bytes:
++    try:
++        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
++            res = await client.get(url)
++        res.raise_for_status()
++        return res.content
++    except httpx.HTTPError:
++        raise AIError("Impossible de récupérer le fichier généré.")
+diff --git a/backend/tests/test_ai.py b/backend/tests/test_ai.py
+new file mode 100644
+index 0000000..ff5bc08
+--- /dev/null
++++ b/backend/tests/test_ai.py
+@@ -0,0 +1,63 @@
++"""Lancer depuis backend/ : python -m pytest -q   (aucune clé API nécessaire)"""
++import os
++
++os.environ.update(DATABASE_URL="sqlite:///./test_ai.db", SECRET_KEY="test" * 10,
++                  MAIL_USERNAME="t", MAIL_PASSWORD="t", MAIL_FROM="t@example.com",
++                  MAIL_SERVER="localhost")
++
++from fastapi.testclient import TestClient
++
++import main
++import models
++from database import SessionLocal
++from services.ai.base import AudioStatus
++
++
++class FakeImage:
++    async def generate(self, prompt):
++        return b"png"
++
++
++class FakeAudio:
++    async def start(self, prompt):
++        return "task-1"
++
++    async def status(self, task_id):
++        return AudioStatus("done", "https://exemple.test/a.mp3")
++
++
++async def fake_upload(data, resource_type):
++    return f"https://cdn.test/{resource_type}"
++
++
++async def fake_download(url):
++    return b"mp3"
++
++
++def test_generation(monkeypatch):
++    models.Base.metadata.drop_all(main.engine)
++    models.Base.metadata.create_all(main.engine)
++    db = SessionLocal()
++    user = models.User(email="a@example.com", hashed_password="x", role="auteur")
++    db.add(user); db.commit()
++    book = models.Book(user_id=user.id, title="T", author="A", slug="t")
++    db.add(book); db.commit()
++    chapter = models.Chapter(book_id=book.id, order=1, title="C")
++    db.add(chapter); db.commit()
++
++    monkeypatch.setattr(main, "get_image_provider", lambda: FakeImage())
++    monkeypatch.setattr(main, "get_audio_provider", lambda: FakeAudio())
++    monkeypatch.setattr(main.storage, "upload", fake_upload)
++    monkeypatch.setattr(main.storage, "download", fake_download)
++    main.app.dependency_overrides[main.require_auteur] = lambda: user
++    db.refresh(user)
++    client = TestClient(main.app)
++    body = {"prompt": "forêt", "chapter_id": chapter.id}
++
++    assert client.post("/images/generate", json=body).json()["url"] == "https://cdn.test/image"
++    assert client.post("/images/generate", json={**body, "chapter_id": 999}).status_code == 404
++    assert client.post("/audio/generate", json=body).status_code == 202
++    done = client.get("/audio/status/task-1").json()
++    assert done == {"state": "done", "url": "https://cdn.test/video"}
++    db.refresh(chapter)
++    assert chapter.sound_url == "https://cdn.test/video"
+diff --git a/backend/utils.py b/backend/utils.py
+index a25e9dd..6d635f2 100644
+--- a/backend/utils.py
++++ b/backend/utils.py
+@@ -4,14 +4,9 @@ from dotenv import load_dotenv
+ import jwt 
+ from datetime import datetime, timedelta, timezone
+ from passlib.context import CryptContext
+-from openai import AsyncOpenAI
+-from elevenlabs.client import AsyncElevenLabs
+ 
+-import base64
+ load_dotenv()
+ 
+-eleven_client = AsyncElevenLabs(api_key=os.getenv("ELEVENLABS_API_KEY"))
+-
+ SECRET_KEY = os.getenv("SECRET_KEY")
+ ALGORITHM = "HS256"
+ 
+@@ -67,47 +62,3 @@ def verify_reset_token(token: str) -> str:
+         raise HTTPException(status_code=400, detail="Le lien a expiré. Refais une demande.")
+     except jwt.InvalidTokenError:
+         raise HTTPException(status_code=400, detail="Lien invalide.")
+-    
+-    
+-client = AsyncOpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+-
+-async def generate_image(prompt: str) -> str:
+-    """Appelle DALL-E 3 et retourne l'URL de l'image."""
+-    response = await client.images.generate(
+-        model="dall-e-3",
+-        prompt=prompt,
+-        size="1024x1024",
+-        quality="standard", 
+-        n=1,
+-    )
+-    return response.data[0].url
+-
+-
+-def generate_audio_sync(text: str) -> str:
+-    """
+-    Appelle ElevenLabs (v0.2.27 sync API) et retourne l'audio en base64.
+-    
+-    Note : Pour l'alpha, l'audio est retourné en base64.
+-    Pour le sauvegarder définitivement, l'auteur doit :
+-    1. Télécharger le fichier depuis le navigateur
+-    2. L'uploader sur Cloudinary
+-    3. Coller l'URL Cloudinary dans le champ "son principal"
+-    
+-    TODO : Intégration directe Cloudinary upload dans une version future.
+-    """
+-    try:
+-        # ElevenLabs v0.2.27 : generate() retourne un itérable de bytes
+-        audio_generator = eleven_client.generate(
+-            text=text,
+-            voice="Bella",          # Voix française disponible
+-            model="eleven_multilingual_v2"
+-        )
+-        # Collecter tous les chunks de bytes
+-        audio_bytes = b"".join(audio_generator)
+-        # Encoder en base64 pour transmission JSON
+-        return base64.b64encode(audio_bytes).decode("utf-8")
+-    except Exception as e:
+-        raise HTTPException(
+-            status_code=500,
+-            detail=f"Erreur de génération audio ElevenLabs : {str(e)}"
+-        )
+\ No newline at end of file
+diff --git a/frontend/app/dashboard/chapter/[order]/edit/page.tsx b/frontend/app/dashboard/chapter/[order]/edit/page.tsx
+index 31b2577..ee81c1e 100644
+--- a/frontend/app/dashboard/chapter/[order]/edit/page.tsx
++++ b/frontend/app/dashboard/chapter/[order]/edit/page.tsx
+@@ -192,17 +192,25 @@ export default function ChapterEditPage() {
+       });
+       if (res.status === 429) { setSoundError("Quota atteint pour la génération audio."); return; }
+       if (!res.ok) { const e = await res.json(); setSoundError(e.detail ?? "Erreur de génération audio."); return; }
+-      const data = await res.json();
+-      const audioBytes = atob(data.audio_base64);
+-      const audioArray = new Uint8Array(audioBytes.length);
+-      for (let i = 0; i < audioBytes.length; i++) {
+-        audioArray[i] = audioBytes.charCodeAt(i);
++      const { task_id } = await res.json();
++
++      // On demande des nouvelles toutes les 5 s, pendant 5 min maximum
++      for (let i = 0; i < 60; i++) {
++        await new Promise(resolve => setTimeout(resolve, 5000));
++        const check = await fetch(`${API_URL}/audio/status/${task_id}`, {
++          headers: { Authorization: `Bearer ${token}` },
++          cache: "no-store",
++        });
++        const status = await check.json();
++        if (!check.ok) { setSoundError(status.detail ?? "Erreur de génération audio."); return; }
++        if (status.state === "failed") { setSoundError("La génération a échoué. Réessaie."); return; }
++        if (status.state === "done") {
++          setSoundUrl(status.url);
++          setSuccess("Audio généré et sauvegardé ✦");
++          return;
++        }
+       }
+-      const blob = new Blob([audioArray], { type: "audio/mpeg" });
+-      const blobUrl = URL.createObjectURL(blob);
+-      setSoundUrl(blobUrl);    
+-      setSoundError("⚠ Audio généré en local. Importe-le sur Cloudinary et colle l'URL dans le champ dédié pour le sauvegarder.");
+-      setSuccess("Audio généré — écoute-le ci-dessous ✦");
++      setSoundError("La génération prend trop de temps. Réessaie plus tard.");
+     } catch {
+       setSoundError("Erreur lors de la génération audio. Réessaie.");
+     } finally {
+@@ -512,7 +520,7 @@ export default function ChapterEditPage() {
+ 
+                {/* Option B : Génération IA */}
+                <p style={{ fontFamily: "var(--font-body)", fontSize: "0.85rem", color: "var(--amber)", opacity: 0.8 }}>
+-                Option 2 — Génère via ElevenLabs
++                Option 2 — Génère avec l'IA
+               </p>
+               <textarea
+                 className="input editor-prompt-textarea"

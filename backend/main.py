@@ -14,8 +14,6 @@ from utils import (
     verify_confirmation_token,
     generate_reset_token,
     verify_reset_token,
-    generate_image,
-    generate_audio_sync,
 )
 from pydantic import BaseModel as _BaseModel
 import jwt
@@ -31,6 +29,9 @@ ALGORITHM = "HS256"
 import models
 import schemas
 from database import engine, get_db
+from fastapi.responses import JSONResponse
+from services import storage
+from services.ai import AIError, get_audio_provider, get_image_provider
 
 models.Base.metadata.create_all(bind=engine)
 
@@ -47,6 +48,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.exception_handler(AIError)
+async def ai_error_handler(_, exc: AIError):
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
+
 
 def _env_bool(key: str, default: bool = False) -> bool:
     val = os.getenv(key)
@@ -379,6 +385,18 @@ def save_image_to_db(user_id: int, chapter_id: int, url: str, prompt: str, db: S
     return image
 
 
+def _require_own_chapter(user_id: int, chapter_id: int, db: Session) -> models.Chapter:
+    chapter = (
+        db.query(models.Chapter)
+        .join(models.Book)
+        .filter(models.Chapter.id == chapter_id, models.Book.user_id == user_id)
+        .first()
+    )
+    if not chapter:
+        raise HTTPException(status_code=404, detail="Chapitre introuvable.")
+    return chapter
+
+
 @app.post("/images/generate", response_model=schemas.ImageResponse)
 async def generate_chapter_image(
     request: schemas.ImageRequest,
@@ -393,9 +411,12 @@ async def generate_chapter_image(
             detail=f"Quota atteint : {count}/10 images utilisées pour la phase alpha."
         )
 
-    # 2. Appeler DALL-E (generate_image vient de utils.py)
-    from utils import generate_image as dalle_generate
-    image_url = await dalle_generate(request.prompt)
+    # 2. Vérifier que le chapitre appartient bien à l'autrice
+    _require_own_chapter(current_user.id, request.chapter_id, db)
+
+    # Générer (quel que soit le fournisseur) puis stocker durablement
+    png = await get_image_provider().generate(request.prompt)
+    image_url = await storage.upload(png, "image")
 
     # 3. Sauvegarder en BDD
     saved_image = save_image_to_db(
@@ -1157,67 +1178,61 @@ def get_project_stats(
 # ─────────────────────────────────────────────────────────────────────────────
 # ROUTES AUDIO (Génératiuon d'audio par chapitre, protégées auteur uniquement)
 # ─────────────────────────────────────────────────────────────────────────────
-class _AudioGenerateRequest(_BaseModel):
-    prompt: str
-    chapter_id: int
- 
- 
-@app.post("/audio/generate")
+PENDING = "pending:"  # évite une migration : l'id de tâche est rangé dans url
+
+
+@app.post("/audio/generate", status_code=202)
 async def generate_chapter_audio(
-    request: _AudioGenerateRequest,
+    request: schemas.AudioRequest,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(require_auteur),
 ):
-    """
-    Génère une ambiance sonore via ElevenLabs pour un chapitre.
-    
-    Retourne l'audio encodé en base64 (pas de stockage permanent en alpha).
-    L'auteur doit ensuite uploader le fichier sur Cloudinary et coller l'URL.
-    
-    Quota : 5 générations audio par utilisateur en phase alpha.
-    """
-    # Vérifier le quota audio
-    audio_count = db.query(models.GeneratedAudio).filter(
+    """Lance la génération et répond tout de suite avec un id de tâche."""
+    count = db.query(models.GeneratedAudio).filter(
         models.GeneratedAudio.user_id == current_user.id
     ).count()
-    if audio_count >= 5:
-        raise HTTPException(
-            status_code=429,
-            detail=f"Quota atteint : {audio_count}/5 audios générés pour la phase alpha."
-        )
- 
-    # Vérifier que le chapitre appartient à l'auteur
-    project = db.query(models.Book).filter(
-        models.Book.user_id == current_user.id
-    ).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Projet introuvable.")
- 
-    chapter = db.query(models.Chapter).filter(
-        models.Chapter.id == request.chapter_id,
-        models.Chapter.book_id == project.id,
-    ).first()
-    if not chapter:
-        raise HTTPException(status_code=404, detail="Chapitre introuvable.")
- 
-    # Générer l'audio via ElevenLabs
-    from utils import generate_audio_sync
-    audio_base64 = generate_audio_sync(request.prompt)
- 
-    # Enregistrer en BDD (pour le quota — URL vide car pas de stockage permanent en alpha)
-    new_audio = models.GeneratedAudio(
+    if count >= 5:
+        raise HTTPException(status_code=429, detail=f"Quota atteint : {count}/5 audios.")
+    _require_own_chapter(current_user.id, request.chapter_id, db)
+
+    task_id = await get_audio_provider().start(request.prompt)
+    db.add(models.GeneratedAudio(
         user_id=current_user.id,
         chapter_id=request.chapter_id,
         prompt=request.prompt,
-        url="base64_temp",  
-    )
-    db.add(new_audio)
+        url=PENDING + task_id,
+    ))
     db.commit()
- 
-    return {
-        "audio_base64": audio_base64,
-        "message": "Audio généré. Télécharge le fichier et uploade-le sur Cloudinary pour le sauvegarder."
-    }
+    return {"task_id": task_id}
+
+
+@app.get("/audio/status/{task_id}")
+async def get_audio_status(
+    task_id: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_auteur),
+):
+    row = db.query(models.GeneratedAudio).filter(
+        models.GeneratedAudio.user_id == current_user.id,
+        models.GeneratedAudio.url == PENDING + task_id,
+    ).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Génération introuvable.")
+
+    result = await get_audio_provider().status(task_id)
+    if result.state == "failed":
+        db.delete(row)  # un échec ne consomme pas le quota
+        db.commit()
+        return {"state": "failed"}
+    if result.state == "pending":
+        return {"state": "pending"}
+
+    chapter = _require_own_chapter(current_user.id, row.chapter_id, db)
+    audio = await storage.download(result.audio_url)
+    row.url = chapter.sound_url = await storage.upload(audio, "video")
+    db.commit()
+    return {"state": "done", "url": row.url}
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # ROUTE QUESTIONNAIRE — soumission publique

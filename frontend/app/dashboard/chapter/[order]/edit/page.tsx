@@ -192,17 +192,25 @@ export default function ChapterEditPage() {
       });
       if (res.status === 429) { setSoundError("Quota atteint pour la génération audio."); return; }
       if (!res.ok) { const e = await res.json(); setSoundError(e.detail ?? "Erreur de génération audio."); return; }
-      const data = await res.json();
-      const audioBytes = atob(data.audio_base64);
-      const audioArray = new Uint8Array(audioBytes.length);
-      for (let i = 0; i < audioBytes.length; i++) {
-        audioArray[i] = audioBytes.charCodeAt(i);
+      const { task_id } = await res.json();
+
+      // On demande des nouvelles toutes les 5 s, pendant 5 min maximum
+      for (let i = 0; i < 60; i++) {
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        const check = await fetch(`${API_URL}/audio/status/${task_id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        });
+        const status = await check.json();
+        if (!check.ok) { setSoundError(status.detail ?? "Erreur de génération audio."); return; }
+        if (status.state === "failed") { setSoundError("La génération a échoué. Réessaie."); return; }
+        if (status.state === "done") {
+          setSoundUrl(status.url);
+          setSuccess("Audio généré et sauvegardé ✦");
+          return;
+        }
       }
-      const blob = new Blob([audioArray], { type: "audio/mpeg" });
-      const blobUrl = URL.createObjectURL(blob);
-      setSoundUrl(blobUrl);    
-      setSoundError("⚠ Audio généré en local. Importe-le sur Cloudinary et colle l'URL dans le champ dédié pour le sauvegarder.");
-      setSuccess("Audio généré — écoute-le ci-dessous ✦");
+      setSoundError("La génération prend trop de temps. Réessaie plus tard.");
     } catch {
       setSoundError("Erreur lors de la génération audio. Réessaie.");
     } finally {
@@ -512,7 +520,7 @@ export default function ChapterEditPage() {
 
                {/* Option B : Génération IA */}
                <p style={{ fontFamily: "var(--font-body)", fontSize: "0.85rem", color: "var(--amber)", opacity: 0.8 }}>
-                Option 2 — Génère via ElevenLabs
+                Option 2 — Génère avec l'IA
               </p>
               <textarea
                 className="input editor-prompt-textarea"
