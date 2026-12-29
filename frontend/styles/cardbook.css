@@ -87,7 +87,7 @@
 .synopsis-close { align-self: flex-end; background: none; border: none; color: var(--amber); cursor: pointer; }
 
 .library-title.library-title {
-  font-family: var(--font-subtitle);
+  font-family: var(--font-face);
   font-size: 1.1rem;
   font-weight: 400;
   text-align: center;
