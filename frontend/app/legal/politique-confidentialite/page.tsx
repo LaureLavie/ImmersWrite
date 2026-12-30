@@ -112,7 +112,7 @@ export default function PolitiqueConfidentialitePage() {
                 </tr>
                 <tr>
                   <td>Prompts de génération d'images IA</td>
-                  <td>Génération d'illustrations via DALL·E 3 et suivi des quotas</td>
+                  <td>Génération d'illustrations via MAI-Image et suivi des quotas</td>
                   <td>Exécution du contrat</td>
                 </tr>
                 <tr>
@@ -179,15 +179,7 @@ export default function PolitiqueConfidentialitePage() {
           </p>
           <ul className="legal-list">
             <li>
-              <strong>OpenAI (DALL·E 3)</strong> — génération d'images IA à partir de vos
-              prompts. Vos prompts sont transmis à l'API OpenAI et soumis à leur{" "}
-              <a
-                href="https://openai.com/policies/privacy-policy"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                politique de confidentialité
-              </a>.
+              <strong>Microsoft (MAI-Image) et MusicGPT</strong> — génération d'images et de sons à partir de vos prompts, qui sont transmis à ces fournisseurs et soumis à leurs politiques de confidentialité.
             </li>
             <li>
               <strong>OVH (hébergement VPS)</strong> — hébergement de l'application et de la
@@ -325,7 +317,7 @@ export default function PolitiqueConfidentialitePage() {
           <span className="legal-section-number">08</span>
           <h2>Transferts de données hors Union Européenne</h2>
           <p>
-            Certains sous-traitants (OpenAI) sont basés aux États-Unis. Ces transferts sont
+            Certains fournisseurs d'IA peuvent traiter des données hors Union européenne. Ces transferts sont
             encadrés par les clauses contractuelles types (CCT) approuvées par la Commission
             européenne, conformément à l'article 46 du RGPD. L'hébergement principal de
             la plateforme et de la base de données est situé en Union Européenne.

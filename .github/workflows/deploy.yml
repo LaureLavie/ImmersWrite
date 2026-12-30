@@ -6,11 +6,22 @@ on:
       - main  # Se déclenche uniquement sur un push vers main
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: pip install -r requirements.txt pytest && python -m pytest -q
+        working-directory: backend
+
   # ─────────────────────────────────────────────
   # JOB 1 : Build & Push les images sur DockerHub
   # ─────────────────────────────────────────────
   build-and-push:
     name: Build & Push Docker images
+    needs: test
     runs-on: ubuntu-latest
 
     steps:

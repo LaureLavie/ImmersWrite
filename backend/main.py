@@ -83,7 +83,7 @@ def get_current_user(
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
-        if not email:
+        if not email or payload.get("type"):
             raise HTTPException(status_code=401, detail="Token invalide")
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Session expirée, reconnecte-toi")
@@ -434,10 +434,17 @@ async def generate_chapter_image(
 # ROUTES LIVRES (lecture publique / écriture auteur uniquement)
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _public_book(book: models.Book) -> schemas.BookResponse:
+    data = schemas.BookResponse.model_validate(book)
+    data.chapters = [c for c in data.chapters if c.is_published]
+    return data
+
+
 @app.get("/books", response_model=List[schemas.BookResponse])
 def get_books(db: Session = Depends(get_db)):
     """Public — liste les livres publiés"""
-    return db.query(models.Book).filter(models.Book.is_published == True).all()
+    books = db.query(models.Book).filter(models.Book.is_published == True).all()
+    return [_public_book(b) for b in books]
 
 
 @app.get("/books/{slug}", response_model=schemas.BookResponse)
@@ -446,40 +453,8 @@ def get_book(slug: str, db: Session = Depends(get_db)):
     book = db.query(models.Book).filter(models.Book.slug == slug).first()
     if not book:
         raise HTTPException(status_code=404, detail="Livre non trouvé")
-    return book
+    return _public_book(book)
 
-
-@app.post("/books", response_model=schemas.BookResponse)
-def create_book(
-    book: schemas.BookCreate,
-    db: Session = Depends(get_db),
-    _: models.User = Depends(require_auteur),   # ← protégé auteur
-):
-    existing = db.query(models.Book).filter(models.Book.slug == book.slug).first()
-    if existing:
-        raise HTTPException(status_code=400, detail="Ce slug existe déjà")
-    db_book = models.Book(**book.model_dump())
-    db.add(db_book)
-    db.commit()
-    db.refresh(db_book)
-    return db_book
-
-
-@app.put("/books/{slug}", response_model=schemas.BookResponse)
-def update_book(
-    slug: str,
-    book: schemas.BookCreate,
-    db: Session = Depends(get_db),
-    _: models.User = Depends(require_auteur),   # ← protégé auteur
-):
-    db_book = db.query(models.Book).filter(models.Book.slug == slug).first()
-    if not db_book:
-        raise HTTPException(status_code=404, detail="Livre non trouvé")
-    for key, value in book.model_dump().items():
-        setattr(db_book, key, value)
-    db.commit()
-    db.refresh(db_book)
-    return db_book
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -519,75 +494,6 @@ def get_chapter(slug: str, order: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Chapitre non trouvé")
     return chapter
 
-
-@app.post("/books/{slug}/chapters", response_model=schemas.ChapterResponse)
-def create_chapter(
-    slug: str,
-    chapter: schemas.ChapterCreate,
-    db: Session = Depends(get_db),
-    _: models.User = Depends(require_auteur),   # ← protégé auteur
-):
-    book = db.query(models.Book).filter(models.Book.slug == slug).first()
-    if not book:
-        raise HTTPException(status_code=404, detail="Livre non trouvé")
-    existing = (
-        db.query(models.Chapter)
-        .filter(models.Chapter.book_id == book.id, models.Chapter.order == chapter.order)
-        .first()
-    )
-    if existing:
-        raise HTTPException(status_code=400, detail=f"Un chapitre avec l'ordre {chapter.order} existe déjà")
-    db_chapter = models.Chapter(**chapter.model_dump(), book_id=book.id)
-    db.add(db_chapter)
-    db.commit()
-    db.refresh(db_chapter)
-    return db_chapter
-
-
-@app.put("/books/{slug}/chapters/{order}", response_model=schemas.ChapterResponse)
-def update_chapter(
-    slug: str,
-    order: int,
-    chapter: schemas.ChapterUpdate,
-    db: Session = Depends(get_db),
-    _: models.User = Depends(require_auteur),
-):
-    book = db.query(models.Book).filter(models.Book.slug == slug).first()
-    if not book:
-        raise HTTPException(status_code=404, detail="Livre non trouvé")
-    db_chapter = (
-        db.query(models.Chapter)
-        .filter(models.Chapter.book_id == book.id, models.Chapter.order == order)
-        .first()
-    )
-    if not db_chapter:
-        raise HTTPException(status_code=404, detail="Chapitre non trouvé")
-    for key, value in chapter.model_dump(exclude_unset=True).items():
-        setattr(db_chapter, key, value)
-    db.commit()
-    db.refresh(db_chapter)
-    return db_chapter
-
-
-@app.delete("/books/{slug}/chapters/{order}", status_code=204)
-def delete_chapter(
-    slug: str,
-    order: int,
-    db: Session = Depends(get_db),
-    _: models.User = Depends(require_auteur),
-):
-    book = db.query(models.Book).filter(models.Book.slug == slug).first()
-    if not book:
-        raise HTTPException(status_code=404, detail="Livre non trouvé")
-    db_chapter = (
-        db.query(models.Chapter)
-        .filter(models.Chapter.book_id == book.id, models.Chapter.order == order)
-        .first()
-    )
-    if not db_chapter:
-        raise HTTPException(status_code=404, detail="Chapitre non trouvé")
-    db.delete(db_chapter)
-    db.commit()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -991,7 +897,7 @@ def get_echoes(slug: str, order: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Livre non trouvé")
     chapter = (
         db.query(models.Chapter)
-        .filter(models.Chapter.book_id == book.id, models.Chapter.order == order)
+        .filter(models.Chapter.book_id == book.id, models.Chapter.order == order, models.Chapter.is_published == True)
         .first()
     )
     if not chapter:
@@ -1061,7 +967,7 @@ def get_comments(slug: str, order: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Livre non trouvé")
     chapter = (
         db.query(models.Chapter)
-        .filter(models.Chapter.book_id == book.id, models.Chapter.order == order)
+        .filter(models.Chapter.book_id == book.id, models.Chapter.order == order, models.Chapter.is_published == True)
         .first()
     )
     if not chapter:
@@ -1298,8 +1204,10 @@ async def submit_questionnaire(
 @app.get("/admin/questionnaire", response_model=list[schemas.QuestionnaireOut])
 def list_questionnaire_responses(
     db: Session = Depends(get_db),
-    _: models.User = Depends(require_auteur),
+    current_user: models.User = Depends(get_current_user),
 ):
+    if current_user.email != os.getenv("ADMIN_EMAIL", "immerswrite@gmail.com"):
+        raise HTTPException(status_code=403, detail="Accès réservé à l'administratrice.")
     """Auteur uniquement — liste toutes les réponses au questionnaire."""
     return (
         db.query(models.QuestionnaireResponse)

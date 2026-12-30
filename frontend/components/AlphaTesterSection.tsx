@@ -329,7 +329,7 @@ function StepRole({
           desc="Tu as des univers à créer. Tu veux un atelier tout-en-un pour donner vie à tes histoires avec l'aide de l'IA."
           features={[
             "Éditeur de texte épuré",
-            "Génération d'images IA (DALL·E 3)",
+            "Génération d'images IA (MAI-Image)",
             "Publication chapitre par chapitre",
           ]}
         />

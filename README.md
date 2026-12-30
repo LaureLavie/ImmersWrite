@@ -22,7 +22,7 @@ En tant qu'autrice de trois livres et développeuse en formation **CDA spéciali
 ### ✍️ Côté Auteur (Write)
 
 * **Assistant d'écriture IA** : Pour débloquer la créativité sans la remplacer (Claude Sonnet 4).
-* **Studio Multimédia** : Génération native d'images (DALL-E 3) et de voix/sons (ElevenLabs) pour donner vie à l'univers.
+* **Studio Multimédia** : Génération native d'images (MAI-Image) et de sons (MusicGPT) pour donner vie à l'univers.
 * **Gestion d'Univers** : Organisation par bibliothèques d'univers narratifs pour les créateurs multi-projets.
 
 ---
@@ -34,7 +34,7 @@ Pour garantir la viabilité et l'évolution constante de la plateforme (veille I
 * **Backend** : `Python 3.11` + `FastAPI` (Performance et alignement IA).
 * **Frontend** : `Next.js 15` (App Router) + `Tailwind CSS` (Expérience utilisateur fluide et SEO).
 * **Base de Données** : `PostgreSQL` via **Neon.tech** (Cloud managé, scalable).
-* **IA Génératives** : Claude (Texte), DALL-E (Images), ElevenLabs (Audio).
+* **IA Génératives** : Claude (Texte), MAI-Image (Images), MusicGPT (Audio).
 * **Infrastructure** : Micro-services conteneurisés avec `Docker` & `Docker Compose`.
 * **Sécurité & Proxy** : `Nginx` + `Certbot` (HTTPS auto-géré).
 
@@ -47,7 +47,7 @@ Ce projet est conçu pour être déployé sur un **VPS** (actuellement `vps-ee54
 ### 1. Pré-requis
 
 * Docker & Docker Compose installés.
-* Un fichier `.env` configuré avec les clés d'API (OpenAI, Anthropic, ElevenLabs) et l'URL Neon.
+* Un fichier `.env` configuré avec les clés d'API (voir backend/.env.example) et l'URL Neon.
 
 ### 2. Lancement rapide
 

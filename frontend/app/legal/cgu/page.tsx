@@ -107,7 +107,7 @@ export default function CGUPage() {
                   <td>✦</td>
                 </tr>
                 <tr>
-                  <td>Générer des images via IA (DALL·E 3)</td>
+                  <td>Générer des images via IA (MAI-Image)</td>
                   <td>—</td>
                   <td>✦ (10 images max en Alpha)</td>
                 </tr>
@@ -144,16 +144,7 @@ export default function CGUPage() {
           </p>
           <p>
             Concernant les <strong style={{ color: "var(--lunar)", fontWeight: 400 }}>images générées par IA</strong>&nbsp;:
-            les droits sur les images produites via DALL·E 3 sont soumis aux conditions
-            d'utilisation d'OpenAI. En règle générale, vous êtes libre d'utiliser les images
-            générées pour vos usages personnels et commerciaux dans le cadre des{" "}
-            <a
-              href="https://openai.com/policies/terms-of-use"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              conditions OpenAI
-            </a>.
+            les droits sur les images et sons générés dépendent des conditions d'utilisation des fournisseurs (Microsoft pour MAI-Image, MusicGPT pour l'audio).
           </p>
         </section>
 
@@ -172,7 +163,7 @@ export default function CGUPage() {
             <li>Harcèlement, menaces ou atteinte à la vie privée d'autrui</li>
             <li>Contenus violant les droits d'auteur de tiers (textes, images, musiques copiés sans autorisation)</li>
             <li>Informations personnelles d'autres utilisateurs partagées sans consentement</li>
-            <li>Contenus générés par IA contournant délibérément les filtres de sécurité d'OpenAI</li>
+            <li>Contenus générés par IA contournant délibérément les filtres de sécurité des fournisseurs d'IA</li>
             <li>Spam, démarchage commercial, contenus publicitaires non sollicités</li>
           </ul>
           <p>

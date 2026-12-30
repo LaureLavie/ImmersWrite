@@ -33,7 +33,7 @@ export default function ImmersAudioPlayer({ url, title }: ImmersAudioPlayerProps
     } else {
       try {
         await audioRef.current.play();
-        setIsPlaying(false);
+        setIsPlaying(true);
     } catch (err){
         console.error("echec de la lecture", err);
       }
