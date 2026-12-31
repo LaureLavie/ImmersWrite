@@ -26,7 +26,7 @@ export function middleware(request: NextRequest) {
   const isStatic = STATIC_PREFIXES.some((p) => pathname.startsWith(p));
   if (isStatic) return NextResponse.next();
 
-  const isAsset = /\.(svg|png|jpg|jpeg|webp|ico|mp3|wav|woff|woff2)$/.test(pathname);
+  const isAsset = /\.(svg|png|jpg|jpeg|webp|ico|mp3|wav|woff|woff2|webmanifest)$/.test(pathname);
   if (isAsset) return NextResponse.next();
 
   // ── 2. Lire le token et le rôle depuis les cookies ───────────────────────
