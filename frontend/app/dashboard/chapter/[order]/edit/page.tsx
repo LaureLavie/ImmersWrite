@@ -387,7 +387,7 @@ export default function ChapterEditPage() {
           <textarea
             ref={contentRef}
             className="editor-content-textarea"
-            placeholder="Commence à écrire ton histoire ici...\n\nLaisse l'inspiration venir, sans te juger."
+            placeholder="Commence à écrire ton histoire ici...Laisse l'inspiration venir, sans te juger."
             value={content}
             onChange={e => { setContent(e.target.value); setModified(true); }}
             disabled={false}
